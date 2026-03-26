@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>CloudShield AI — SOC Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --void:#04060f;--surface:#080d1a;--panel:#0c1220;--panel2:#101827;
+  --rim:rgba(56,98,200,0.14);--rim-hi:rgba(80,140,255,0.35);
+  --ink:#b8c8e8;--ink-dim:#3d5070;--ink-bright:#e8f0ff;
+  --blue:#3d8bff;--cyan:#00d4b4;--red:#ff3a5c;--amber:#ffaa2e;--green:#1fd17a;
+  --crit:#ff1744;--high:#ff6d00;--med:#ffc107;--low:#00e676;
+  --r:6px;--mono:'IBM Plex Mono',monospace;--sans:'DM Sans',sans-serif;--display:'Bebas Neue',sans-serif;
+  --glow-b:0 0 20px rgba(61,139,255,0.2);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{height:100%;font-size:13px}
+body{background:var(--void);color:var(--ink);font-family:var(--sans);min-height:100vh;overflow-x:hidden}
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px);pointer-events:none;z-index:9999}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(61,139,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(61,139,255,.025) 1px,transparent 1px);background-size:48px 48px;pointer-events:none;z-index:0}
+.shell{display:grid;grid-template-columns:200px 1fr;grid-template-rows:52px 1fr;min-height:100vh;position:relative;z-index:1}
+.topbar{grid-column:1/-1;display:flex;align-items:center;padding:0 20px;gap:16px;border-bottom:1px solid var(--rim);background:rgba(4,6,15,.92);backdrop-filter:blur(16px);position:sticky;top:0;z-index:200}
+.wordmark{font-family:var(--display);font-size:22px;letter-spacing:.08em;color:#fff;display:flex;align-items:center;gap:10px}
+.wordmark-icon{width:26px;height:26px;background:linear-gradient(135deg,var(--blue),var(--cyan));border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:var(--glow-b)}
+.wordmark-sub{font-family:var(--mono);font-size:9px;color:var(--blue);letter-spacing:.16em;margin-top:2px;display:block}
+.tb-sep{flex:1}
+.tb-stat{display:flex;flex-direction:column;align-items:center;padding:0 14px;border-left:1px solid var(--rim)}
+.tb-val{font-family:var(--mono);font-size:16px;font-weight:600;color:#fff;line-height:1}
+.tb-lbl{font-family:var(--mono);font-size:8px;color:var(--ink-dim);letter-spacing:.12em;margin-top:2px}
+.live-pill{display:flex;align-items:center;gap:6px;padding:4px 12px;border-radius:100px;border:1px solid var(--rim);font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:var(--ink-dim)}
+.ldot{width:6px;height:6px;border-radius:50%;background:var(--amber)}
+.ldot.on{background:var(--green);animation:breathe 2s ease-in-out infinite}
+@keyframes breathe{0%,100%{box-shadow:0 0 0 0 rgba(31,209,122,.5)}50%{box-shadow:0 0 0 5px rgba(31,209,122,0)}}
+.sidebar{border-right:1px solid var(--rim);background:var(--surface);padding:16px 0;display:flex;flex-direction:column;gap:1px}
+.ngl{font-family:var(--mono);font-size:8px;letter-spacing:.18em;color:var(--ink-dim);padding:16px 16px 6px;text-transform:uppercase}
+.nb{display:flex;align-items:center;gap:9px;padding:8px 16px;cursor:pointer;font-size:12px;font-weight:500;color:var(--ink-dim);border-left:2px solid transparent;transition:all .15s;user-select:none}
+.nb:hover{color:var(--ink);background:rgba(61,139,255,.06)}
+.nb.on{color:var(--blue);border-left-color:var(--blue);background:rgba(61,139,255,.1)}
+.ni{font-size:13px;width:18px;text-align:center}
+.np{margin-left:auto;background:var(--red);color:#fff;font-family:var(--mono);font-size:9px;padding:1px 5px;border-radius:100px;min-width:18px;text-align:center}
+.np.b{background:var(--blue)}
+.main{overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:16px}
+.view{display:none;flex-direction:column;gap:16px}
+.view.on{display:flex}
+.ph{display:flex;align-items:flex-start;justify-content:space-between}
+.ph-title{font-family:var(--display);font-size:28px;letter-spacing:.04em;color:#fff;line-height:1}
+.ph-sub{font-family:var(--mono);font-size:9px;color:var(--ink-dim);letter-spacing:.14em;margin-top:4px}
+.ph-btn{padding:7px 14px;border:1px solid var(--rim);background:transparent;color:var(--blue);font-family:var(--mono);font-size:10px;letter-spacing:.08em;border-radius:var(--r);cursor:pointer;transition:all .15s}
+.ph-btn:hover{background:rgba(61,139,255,.1);border-color:var(--blue)}
+.krow{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--rim);border-radius:var(--r);padding:14px 16px;position:relative;overflow:hidden;transition:border-color .2s}
+.kpi:hover{border-color:var(--rim-hi)}
+.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--kc,var(--blue))}
+.kl{font-family:var(--mono);font-size:8px;letter-spacing:.14em;color:var(--ink-dim);text-transform:uppercase;margin-bottom:8px}
+.kv{font-family:var(--mono);font-size:26px;font-weight:600;color:#fff;line-height:1}
+.kn{font-family:var(--mono);font-size:9px;color:var(--ink-dim);margin-top:5px}
+.kn.r{color:var(--red)}.kn.g{color:var(--green)}
+.panel{background:var(--panel);border:1px solid var(--rim);border-radius:var(--r);overflow:hidden}
+.phd{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--rim)}
+.ptitle{font-size:12px;font-weight:600;color:var(--ink-bright)}
+.pmeta{font-family:var(--mono);font-size:9px;color:var(--ink-dim)}
+.pp{padding:16px}
+.c2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.chw{height:170px;position:relative}
+canvas{width:100%!important;height:100%!important}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{font-family:var(--mono);font-size:8px;letter-spacing:.13em;color:var(--ink-dim);text-transform:uppercase;padding:7px 12px;text-align:left;border-bottom:1px solid var(--rim);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+.tbl td{padding:7px 12px;border-bottom:1px solid rgba(56,98,200,.06);font-family:var(--mono);font-size:10px;color:var(--ink);white-space:nowrap}
+.tbl tr{transition:background .1s}
+.tbl tr:hover td{background:rgba(61,139,255,.04)}
+.tbl tr.anom td{background:rgba(255,58,92,.03)}
+.tbl tr.flash{animation:rf .5s ease}
+@keyframes rf{from{background:rgba(61,139,255,.18)}to{}}
+.b{display:inline-flex;align-items:center;padding:2px 7px;border-radius:3px;font-family:var(--mono);font-size:9px;font-weight:500;letter-spacing:.04em}
+.bCRITICAL{background:rgba(255,23,68,.15);color:var(--crit);border:1px solid rgba(255,23,68,.3)}
+.bHIGH{background:rgba(255,109,0,.15);color:var(--high);border:1px solid rgba(255,109,0,.3)}
+.bMEDIUM,.bMFA_REQUIRED{background:rgba(255,193,7,.12);color:var(--med);border:1px solid rgba(255,193,7,.28)}
+.bLOW,.bALLOW{background:rgba(0,230,118,.1);color:var(--low);border:1px solid rgba(0,230,118,.25)}
+.bBLOCK{background:rgba(255,58,92,.15);color:var(--red);border:1px solid rgba(255,58,92,.35)}
+.bCHAIN{background:rgba(255,23,68,.22);color:#fff;border:1px solid rgba(255,23,68,.5);animation:blnk .9s steps(1) infinite}
+@keyframes blnk{50%{opacity:.55}}
+.rb{display:flex;align-items:center;gap:5px}
+.rbt{width:52px;height:3px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden;flex-shrink:0}
+.rbf{height:100%;border-radius:2px;transition:width .3s}
+.rbn{font-family:var(--mono);font-size:10px;min-width:26px;text-align:right}
+.db{display:flex;align-items:center;gap:6px}
+.dbt{flex:1;height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;min-width:50px}
+.dbf{height:100%;border-radius:2px;transition:width .4s}
+.chain-card{border:1px solid rgba(255,23,68,.25);border-left:3px solid var(--crit);border-radius:var(--r);padding:12px 14px;background:rgba(255,23,68,.04);margin-bottom:10px;animation:cin .45s ease}
+@keyframes cin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+.chd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.chn{font-size:13px;font-weight:600;color:#fff}
+.stages{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.sp{padding:3px 9px;background:rgba(61,139,255,.1);border:1px solid rgba(61,139,255,.22);border-radius:100px;font-family:var(--mono);font-size:8px;color:var(--blue)}
+.sa{color:var(--ink-dim);font-size:11px}
+.cf{font-family:var(--mono);font-size:9px;color:var(--ink-dim);margin-top:8px}
+.ztr{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ztc{padding:16px;border-radius:var(--r);border:1px solid var(--rim);text-align:center}
+.ztn{font-family:var(--mono);font-size:32px;font-weight:600;line-height:1;color:#fff;margin-bottom:6px}
+.ztl{font-family:var(--mono);font-size:9px;letter-spacing:.12em;color:var(--ink-dim)}
+.ur{display:flex;align-items:center;padding:9px 14px;border-bottom:1px solid rgba(56,98,200,.06);gap:10px;transition:background .1s}
+.ur:hover{background:rgba(61,139,255,.04)}
+.urn{font-family:var(--mono);font-size:10px;color:var(--ink-dim);min-width:18px}
+.uid{flex:1;font-family:var(--mono);font-size:10px;color:var(--blue)}
+.ub{width:70px;height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+.ubf{height:100%;border-radius:2px}
+.mitre-wrap{padding:14px;display:flex;flex-wrap:wrap;gap:6px}
+.mc{padding:7px 10px;border-radius:5px;border:1px solid var(--rim);cursor:default;transition:all .15s;position:relative}
+.mc:hover{border-color:var(--rim-hi);transform:translateY(-1px)}
+.mid{font-family:var(--mono);font-size:10px;font-weight:600;color:#fff;display:block}
+.mname{font-family:var(--mono);font-size:8px;color:var(--ink-dim);display:block;margin-top:1px;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mhits{position:absolute;top:-5px;right:-5px;background:var(--red);color:#fff;font-family:var(--mono);font-size:8px;padding:1px 4px;border-radius:100px;min-width:15px;text-align:center}
+#toasts{position:fixed;bottom:20px;right:20px;display:flex;flex-direction:column-reverse;gap:8px;z-index:9000;pointer-events:none}
+.toast{padding:10px 14px;border-radius:var(--r);border:1px solid var(--rim);background:var(--panel2);font-family:var(--mono);font-size:10px;max-width:320px;box-shadow:0 4px 24px rgba(0,0,0,.5);pointer-events:auto;animation:tin .28s ease}
+.toast.danger{border-left:3px solid var(--red)}
+.toast.warn{border-left:3px solid var(--amber)}
+@keyframes tin{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:translateX(0)}}
+@keyframes tout{to{opacity:0;transform:translateX(16px)}}
+.tout{animation:tout .28s ease forwards}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(56,98,200,.2);border-radius:2px}
+::-webkit-scrollbar-thumb:hover{background:rgba(56,98,200,.4)}
+.empty{padding:40px;text-align:center;color:var(--ink-dim);font-family:var(--mono);font-size:11px}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<header class="topbar">
+  <div class="wordmark">
+    <div class="wordmark-icon">⬡</div>
+    <div>CLOUDSHIELD AI<span class="wordmark-sub">SECURITY OPERATIONS CENTER</span></div>
+  </div>
+  <div class="tb-sep"></div>
+  <div class="tb-stat"><span class="tb-val" id="tb-logs">0</span><span class="tb-lbl">LOGS</span></div>
+  <div class="tb-stat"><span class="tb-val" id="tb-anom" style="color:var(--red)">0</span><span class="tb-lbl">ANOMALIES</span></div>
+  <div class="tb-stat"><span class="tb-val" id="tb-chains" style="color:var(--crit)">0</span><span class="tb-lbl">CHAINS</span></div>
+  <div class="live-pill" style="margin-left:12px">
+    <div class="ldot" id="ldot"></div>
+    <span id="ltxt">CONNECTING</span>
+  </div>
+</header>
+
+<nav class="sidebar">
+  <div class="ngl">Overview</div>
+  <div class="nb on" onclick="nav('dashboard')"><span class="ni">◈</span>Dashboard</div>
+  <div class="nb" onclick="nav('feed')"><span class="ni">⊹</span>Live Feed<span class="np b" id="nb-feed">0</span></div>
+  <div class="ngl">Detection</div>
+  <div class="nb" onclick="nav('anomalies')"><span class="ni">⚡</span>Anomalies<span class="np" id="nb-anom">0</span></div>
+  <div class="nb" onclick="nav('chains')"><span class="ni">⛓</span>Attack Chains<span class="np" id="nb-chain">0</span></div>
+  <div class="nb" onclick="nav('mitre')"><span class="ni">◎</span>MITRE ATT&CK</div>
+  <div class="ngl">Identity & Access</div>
+  <div class="nb" onclick="nav('zerotrust')"><span class="ni">◉</span>Zero Trust</div>
+  <div class="nb" onclick="nav('users')"><span class="ni">⊕</span>User Behavior</div>
+</nav>
+
+<main class="main">
+
+<!-- DASHBOARD -->
+<div class="view on" id="view-dashboard">
+  <div class="ph">
+    <div><div class="ph-title">SECURITY DASHBOARD</div><div class="ph-sub">HYBRID AI · REAL-TIME SSE · MITRE ATT&CK MAPPED</div></div>
+    <button class="ph-btn" onclick="fetchAll()">↻ REFRESH</button>
+  </div>
+  <div class="krow">
+    <div class="kpi" style="--kc:var(--blue)"><div class="kl">Total Logs</div><div class="kv" id="kpi-logs">—</div><div class="kn">live stream</div></div>
+    <div class="kpi" style="--kc:var(--red)"><div class="kl">Anomalies</div><div class="kv" id="kpi-anom" style="color:var(--red)">—</div><div class="kn r">risk ≥ 45</div></div>
+    <div class="kpi" style="--kc:var(--amber)"><div class="kl">Avg Risk Score</div><div class="kv" id="kpi-risk">—</div><div class="kn">0–100 hybrid</div></div>
+    <div class="kpi" style="--kc:var(--crit)"><div class="kl">Attack Chains</div><div class="kv" id="kpi-chains" style="color:var(--crit)">—</div><div class="kn r">multi-stage APTs</div></div>
+    <div class="kpi" style="--kc:var(--green)"><div class="kl">ZT Allowed</div><div class="kv" id="kpi-allow" style="color:var(--green)">—</div><div class="kn g">trusted</div></div>
+    <div class="kpi" style="--kc:var(--red)"><div class="kl">ZT Blocked</div><div class="kv" id="kpi-block" style="color:var(--red)">—</div><div class="kn r">denied</div></div>
+  </div>
+  <div class="c2">
+    <div class="panel"><div class="phd"><span class="ptitle">Risk Score — Live Window</span><span class="pmeta">last 60 events</span></div><div class="pp"><div class="chw"><canvas id="c-risk"></canvas></div></div></div>
+    <div class="panel"><div class="phd"><span class="ptitle">Zero Trust Decisions</span><span class="pmeta">access policy split</span></div><div class="pp"><div class="chw"><canvas id="c-zt"></canvas></div></div></div>
+  </div>
+  <div class="c2">
+    <div class="panel"><div class="phd"><span class="ptitle">Severity Distribution</span><span class="pmeta">recent events</span></div><div class="pp"><div class="chw"><canvas id="c-sev"></canvas></div></div></div>
+    <div class="panel"><div class="phd"><span class="ptitle">Events Over Time</span><span class="pmeta">rolling window</span></div><div class="pp"><div class="chw"><canvas id="c-time"></canvas></div></div></div>
+  </div>
+  <div class="panel">
+    <div class="phd"><span class="ptitle">Recent Events</span><span class="pmeta" id="dash-meta">live</span></div>
+    <div style="overflow-x:auto;max-height:320px;overflow-y:auto">
+      <table class="tbl"><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Risk Score</th><th>Severity</th><th>ZT Decision</th><th>Trust</th><th>MITRE</th></tr></thead><tbody id="dash-body"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- LIVE FEED -->
+<div class="view" id="view-feed">
+  <div class="ph">
+    <div><div class="ph-title">LIVE LOG STREAM</div><div class="ph-sub">SERVER-SENT EVENTS · REAL-TIME INGESTION</div></div>
+    <button class="ph-btn" id="pause-btn" onclick="togglePause()">⏸ PAUSE</button>
+  </div>
+  <div class="panel">
+    <div class="phd"><span class="ptitle">Streaming Events</span><span class="pmeta" id="feed-meta">0 events</span></div>
+    <div style="overflow-x:auto;max-height:600px;overflow-y:auto">
+      <table class="tbl"><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Risk</th><th>ML Score</th><th>Severity</th><th>Trust</th><th>ZT</th><th>Drift</th><th>MITRE</th><th>⚠</th></tr></thead><tbody id="feed-body"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- ANOMALIES -->
+<div class="view" id="view-anomalies">
+  <div class="ph">
+    <div><div class="ph-title">ANOMALY DETECTION</div><div class="ph-sub">ISOLATION FOREST + RULE-BASED HYBRID SCORING</div></div>
+    <button class="ph-btn" onclick="fetchAnomalies()">↻ REFRESH</button>
+  </div>
+  <div class="panel">
+    <div class="phd"><span class="ptitle">Detected Anomalies</span><span class="pmeta" id="anom-meta">—</span></div>
+    <div style="overflow-x:auto;max-height:600px;overflow-y:auto">
+      <table class="tbl"><thead><tr><th>User</th><th>Action</th><th>Risk Score</th><th>ML Score</th><th>Rule Score</th><th>Drift Score</th><th>Severity</th><th>Rule Triggers</th><th>MITRE</th></tr></thead><tbody id="anom-body"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- ATTACK CHAINS -->
+<div class="view" id="view-chains">
+  <div class="ph">
+    <div><div class="ph-title">ATTACK CHAINS</div><div class="ph-sub">MULTI-STAGE APT DETECTION · 24H WINDOW</div></div>
+    <button class="ph-btn" onclick="fetchChains()">↻ REFRESH</button>
+  </div>
+  <div id="chains-wrap"><div class="empty">Monitoring for staged attack sequences…</div></div>
+</div>
+
+<!-- MITRE -->
+<div class="view" id="view-mitre">
+  <div class="ph">
+    <div><div class="ph-title">MITRE ATT&CK</div><div class="ph-sub">TECHNIQUE HEATMAP FROM LIVE DETECTIONS</div></div>
+    <button class="ph-btn" onclick="fetchMitre()">↻ REFRESH</button>
+  </div>
+  <div class="panel">
+    <div class="phd"><span class="ptitle">Detected Techniques</span><span class="pmeta">intensity = hit count</span></div>
+    <div class="mitre-wrap" id="mitre-grid"><div class="empty">Accumulating threat data…</div></div>
+  </div>
+</div>
+
+<!-- ZERO TRUST -->
+<div class="view" id="view-zerotrust">
+  <div class="ph">
+    <div><div class="ph-title">ZERO TRUST ENGINE</div><div class="ph-sub">CONTINUOUS VERIFICATION · TRUST SCORE COMPUTATION</div></div>
+    <button class="ph-btn" onclick="fetchZT()">↻ REFRESH</button>
+  </div>
+  <div class="ztr">
+    <div class="ztc" style="border-color:rgba(0,230,118,.25)"><div class="ztn" id="zt-allow-n" style="color:var(--green)">—</div><div class="ztl">ALLOW</div></div>
+    <div class="ztc" style="border-color:rgba(255,193,7,.25)"><div class="ztn" id="zt-mfa-n" style="color:var(--med)">—</div><div class="ztl">MFA REQUIRED</div></div>
+    <div class="ztc" style="border-color:rgba(255,58,92,.25)"><div class="ztn" id="zt-block-n" style="color:var(--red)">—</div><div class="ztl">BLOCK</div></div>
+  </div>
+  <div class="panel">
+    <div class="phd"><span class="ptitle">Recent Trust Decisions</span><span class="pmeta" id="zt-avg">avg trust: —</span></div>
+    <div style="overflow-x:auto;max-height:500px;overflow-y:auto">
+      <table class="tbl"><thead><tr><th>User</th><th>Trust Score</th><th>Decision</th><th>Explanation</th><th>Policy Actions</th></tr></thead><tbody id="zt-body"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- USERS -->
+<div class="view" id="view-users">
+  <div class="ph">
+    <div><div class="ph-title">USER BEHAVIOR</div><div class="ph-sub">BASELINE PROFILING · DRIFT DETECTION</div></div>
+    <button class="ph-btn" onclick="fetchUsers()">↻ REFRESH</button>
+  </div>
+  <div class="panel">
+    <div class="phd"><span class="ptitle">Risk Leaderboard</span><span class="pmeta">ranked by avg anomaly risk score</span></div>
+    <div id="users-wrap"><div class="empty">Building user profiles…</div></div>
+  </div>
+</div>
+
+</main>
+</div>
+
+<div id="toasts"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const API='http://localhost:8000/api';
+const MAX_ROWS=300;
+let paused=false,totalLogs=0,totalAnoms=0,totalChains=0;
+let cRisk,cZT,cSev,cTime;
+const riskBuf=[],timeBuckets={};
+const CC={responsive:true,maintainAspectRatio:false,animation:{duration:250},plugins:{legend:{display:false}}};
+
+function mkCharts(){
+  cRisk=new Chart(document.getElementById('c-risk'),{type:'bar',
+    data:{labels:[],datasets:[{data:[],backgroundColor:[],borderWidth:0,borderRadius:2}]},
+    options:{...CC,scales:{x:{display:false},y:{min:0,max:100,grid:{color:'rgba(56,98,200,.07)'},ticks:{color:'#3d5070',font:{family:'IBM Plex Mono',size:8}}}}}});
+  cZT=new Chart(document.getElementById('c-zt'),{type:'doughnut',
+    data:{labels:['ALLOW','MFA','BLOCK'],datasets:[{data:[0,0,0],backgroundColor:['rgba(0,230,118,.65)','rgba(255,193,7,.65)','rgba(255,58,92,.65)'],borderColor:['#00e676','#ffc107','#ff3a5c'],borderWidth:1}]},
+    options:{...CC,cutout:'65%',plugins:{legend:{display:true,position:'right',labels:{color:'#3d5070',font:{family:'IBM Plex Mono',size:9},boxWidth:9}}}}});
+  cSev=new Chart(document.getElementById('c-sev'),{type:'doughnut',
+    data:{labels:['CRITICAL','HIGH','MEDIUM','LOW'],datasets:[{data:[0,0,0,0],backgroundColor:['rgba(255,23,68,.7)','rgba(255,109,0,.7)','rgba(255,193,7,.7)','rgba(0,230,118,.7)'],borderColor:['#ff1744','#ff6d00','#ffc107','#00e676'],borderWidth:1}]},
+    options:{...CC,cutout:'65%',plugins:{legend:{display:true,position:'right',labels:{color:'#3d5070',font:{family:'IBM Plex Mono',size:9},boxWidth:9}}}}});
+  cTime=new Chart(document.getElementById('c-time'),{type:'line',
+    data:{labels:[],datasets:[
+      {label:'All',data:[],borderColor:'rgba(61,139,255,.7)',backgroundColor:'rgba(61,139,255,.08)',fill:true,tension:.4,pointRadius:0,borderWidth:1.5},
+      {label:'Anom',data:[],borderColor:'rgba(255,58,92,.7)',backgroundColor:'rgba(255,58,92,.06)',fill:true,tension:.4,pointRadius:0,borderWidth:1.5}]},
+    options:{...CC,plugins:{legend:{display:true,position:'top',labels:{color:'#3d5070',font:{family:'IBM Plex Mono',size:9},boxWidth:9}}},
+      scales:{x:{display:false},y:{min:0,grid:{color:'rgba(56,98,200,.07)'},ticks:{color:'#3d5070',font:{family:'IBM Plex Mono',size:8}}}}}});
+}
+
+function nav(id){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
+  document.querySelectorAll('.nb').forEach(b=>b.classList.remove('on'));
+  document.getElementById('view-'+id).classList.add('on');
+  document.querySelectorAll('.nb').forEach(b=>{if(b.getAttribute('onclick')?.includes("'"+id+"'"))b.classList.add('on');});
+  ({anomalies:fetchAnomalies,chains:fetchChains,mitre:fetchMitre,zerotrust:fetchZT,users:fetchUsers})[id]?.();
+}
+
+const fmtT=ts=>new Date(ts*1000).toLocaleTimeString('en-US',{hour12:false});
+const rc=s=>s>=80?'#ff1744':s>=60?'#ff6d00':s>=45?'#ffc107':'#00e676';
+const dc=s=>s>=70?'#ff1744':s>=40?'#ffc107':'#00e676';
+const bdg=(cls,txt)=>`<span class="b b${cls}">${txt}</span>`;
+const rb=s=>{const c=rc(s);return `<div class="rb"><div class="rbt"><div class="rbf" style="width:${s}%;background:${c}"></div></div><span class="rbn" style="color:${c}">${s}</span></div>`;};
+const db=s=>{const c=dc(s);return `<div class="db"><div class="dbt"><div class="dbf" style="width:${s}%;background:${c}"></div></div><span style="font-family:var(--mono);font-size:9px;color:${c};min-width:26px">${s}</span></div>`;};
+
+function toast(msg,type='warn'){
+  const el=document.createElement('div');el.className=`toast ${type}`;el.textContent=msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(()=>{el.classList.add('tout');setTimeout(()=>el.remove(),300);},4500);
+}
+
+function connectSSE(){
+  const src=new EventSource(`${API}/stream/events`);
+  src.onopen=()=>{document.getElementById('ldot').classList.add('on');document.getElementById('ltxt').textContent='LIVE';};
+  src.onerror=()=>{document.getElementById('ldot').style.background='var(--red)';document.getElementById('ltxt').textContent='RECONNECTING';};
+  src.onmessage=e=>handleEvent(JSON.parse(e.data));
+}
+
+function handleEvent({type,data:d}){
+  if(type==='connected'){totalLogs=d.total_logs;totalAnoms=d.total_anomalies;syncTop();return;}
+  if(type==='log'){
+    totalLogs++;syncTop();
+    document.getElementById('nb-feed').textContent=totalLogs;
+    document.getElementById('feed-meta').textContent=totalLogs+' events';
+    if(!paused){prepRow('feed-body',feedRow(d));prepRow('dash-body',dashRow(d));}
+    pushRisk(d.risk_score);pushTime(d.timestamp,d.is_anomaly);return;
+  }
+  if(type==='anomaly'){
+    totalAnoms++;syncTop();
+    document.getElementById('nb-anom').textContent=totalAnoms;
+    document.getElementById('kpi-anom').textContent=totalAnoms;
+    if(d.severity==='CRITICAL'||d.is_attack_chain)
+      toast(`${d.is_attack_chain?'⛓ ATTACK CHAIN':'⚡ CRITICAL'}: ${d.user_id} → ${d.action}`,'danger');
+    return;
+  }
+  if(type==='attack_chain'){
+    totalChains++;
+    document.getElementById('tb-chains').textContent=totalChains;
+    document.getElementById('nb-chain').textContent=totalChains;
+    document.getElementById('kpi-chains').textContent=totalChains;
+    prependChain(d);toast(`⛓ CHAIN CONFIRMED: ${d.chain_name}`,'danger');return;
+  }
+}
+
+function syncTop(){
+  document.getElementById('tb-logs').textContent=totalLogs;
+  document.getElementById('tb-anom').textContent=totalAnoms;
+  document.getElementById('kpi-logs').textContent=totalLogs;
+  document.getElementById('kpi-anom').textContent=totalAnoms;
+}
+
+function pushRisk(s){
+  if(!cRisk)return;
+  riskBuf.push(s);if(riskBuf.length>60)riskBuf.shift();
+  cRisk.data.labels=riskBuf.map((_,i)=>i);
+  cRisk.data.datasets[0].data=[...riskBuf];
+  cRisk.data.datasets[0].backgroundColor=riskBuf.map(rc);
+  cRisk.update('none');
+}
+function pushTime(ts,isAnom){
+  const sec=Math.floor(ts);
+  if(!timeBuckets[sec])timeBuckets[sec]={all:0,anom:0};
+  timeBuckets[sec].all++;if(isAnom)timeBuckets[sec].anom++;
+  const keys=Object.keys(timeBuckets).sort().slice(-30);
+  if(!cTime)return;
+  cTime.data.labels=keys.map(k=>fmtT(+k));
+  cTime.data.datasets[0].data=keys.map(k=>timeBuckets[k].all);
+  cTime.data.datasets[1].data=keys.map(k=>timeBuckets[k].anom);
+  cTime.update('none');
+}
+
+function dashRow(d){
+  const m=(d.mitre_techniques||[]).slice(0,2).map(t=>`<span style="color:var(--cyan);font-size:8px">${t}</span>`).join(' ');
+  return `<td>${fmtT(d.timestamp)}</td><td style="color:var(--blue)">${d.user_id}</td>
+    <td style="max-width:130px;overflow:hidden;text-overflow:ellipsis">${d.action}</td>
+    <td>${rb(d.risk_score)}</td><td>${bdg(d.severity,d.severity)}</td>
+    <td>${bdg(d.zt_decision,d.zt_decision.replace('_',' '))}</td>
+    <td style="color:var(--ink-dim)">${Math.round(d.trust_score||0)}</td><td>${m||'—'}</td>`;
+}
+function feedRow(d){
+  const m=(d.mitre_techniques||[]).slice(0,2).map(t=>`<span style="color:var(--cyan);font-size:8px">${t}</span>`).join(' ');
+  return `<td>${fmtT(d.timestamp)}</td><td style="color:var(--blue)">${d.user_id}</td>
+    <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis">${d.action}</td>
+    <td>${rb(d.risk_score)}</td><td style="color:var(--cyan)">${d.ml_score??'—'}</td>
+    <td>${bdg(d.severity,d.severity)}</td><td style="color:var(--ink-dim)">${Math.round(d.trust_score||0)}</td>
+    <td>${bdg(d.zt_decision,d.zt_decision.replace('_',' '))}</td>
+    <td>${db(d.behavioral_drift_score||0)}</td><td>${m||'—'}</td>
+    <td>${d.is_anomaly?bdg('CRITICAL','⚠'):'<span style="color:var(--ink-dim)">—</span>'}</td>`;
+}
+function prepRow(tid,html){
+  const tb=document.getElementById(tid);
+  const tr=document.createElement('tr');tr.className='flash';tr.innerHTML=html;
+  tb.insertBefore(tr,tb.firstChild);
+  while(tb.children.length>MAX_ROWS)tb.removeChild(tb.lastChild);
+}
+
+function chainHTML(c){
+  const stgs=(c.stages_completed||[]).map((s,i)=>`${i?'<span class="sa">→</span>':''}<span class="sp">${s.replace(/_/g,' ')}</span>`).join('');
+  const mitre=(c.mitre_techniques||[]).join(' · ')||'—';
+  const dur=c.duration_seconds?`${Math.round(c.duration_seconds/60)}m`:'—';
+  return `<div class="chain-card"><div class="chd"><div class="chn">${c.chain_name}</div>
+    <div style="display:flex;gap:6px">${bdg('CHAIN','⛓ ATTACK CHAIN')} ${bdg(c.severity,c.severity)}</div></div>
+    <div class="stages">${stgs}</div>
+    <div class="cf">USER <span style="color:var(--blue)">${c.user_id}</span> &nbsp;·&nbsp; DUR ${dur} &nbsp;·&nbsp; MITRE <span style="color:var(--cyan)">${mitre}</span></div>
+  </div>`;
+}
+function prependChain(c){
+  const w=document.getElementById('chains-wrap');
+  if(w.querySelector('.empty'))w.innerHTML='';
+  const d=document.createElement('div');d.innerHTML=chainHTML(c);w.insertBefore(d.firstChild,w.firstChild);
+}
+
+async function fetchAll(){
+  try{
+    const [stats,ztSum]=await Promise.all([
+      fetch(`${API}/logs/stats`).then(r=>r.json()),
+      fetch(`${API}/zero-trust/summary`).then(r=>r.json()),
+    ]);
+    document.getElementById('kpi-logs').textContent=stats.total_logs??'—';
+    document.getElementById('kpi-risk').textContent=stats.avg_risk_score??'—';
+    const dec=stats.zt_decisions||{};
+    document.getElementById('kpi-allow').textContent=dec.ALLOW??0;
+    document.getElementById('kpi-block').textContent=dec.BLOCK??0;
+    const sv=stats.severity_distribution||{};
+    if(cSev){cSev.data.datasets[0].data=[sv.CRITICAL||0,sv.HIGH||0,sv.MEDIUM||0,sv.LOW||0];cSev.update();}
+    if(cZT){const z=ztSum.decision_counts||{};cZT.data.datasets[0].data=[z.ALLOW||0,z.MFA_REQUIRED||0,z.BLOCK||0];cZT.update();}
+    document.getElementById('zt-avg').textContent=`avg trust: ${ztSum.avg_trust_score??'—'}`;
+  }catch(e){console.warn(e);}
+}
+
+async function fetchAnomalies(){
+  try{
+    const data=await fetch(`${API}/anomalies/?limit=100`).then(r=>r.json());
+    document.getElementById('anom-meta').textContent=`${data.count} anomalies`;
+    const tb=document.getElementById('anom-body');tb.innerHTML='';
+    (data.anomalies||[]).forEach(a=>{
+      const tr=document.createElement('tr');tr.className='anom';
+      const m=(a.mitre_techniques||[]).slice(0,3).map(t=>`<span style="color:var(--cyan);font-size:8px">${t}</span>`).join(' ');
+      tr.innerHTML=`<td style="color:var(--blue)">${a.user_id}</td>
+        <td style="max-width:130px;overflow:hidden;text-overflow:ellipsis">${a.action}</td>
+        <td>${rb(a.risk_score||0)}</td><td style="color:var(--cyan)">${a.ml_score??'—'}</td>
+        <td>${a.rule_score_raw??'—'}</td><td>${db(a.behavioral_drift_score||0)}</td>
+        <td>${bdg(a.severity,a.severity)}</td>
+        <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;color:var(--ink-dim);font-size:9px">${(a.rule_triggers||[]).join(', ')||'—'}</td>
+        <td>${m||'—'}</td>`;
+      tb.appendChild(tr);
+    });
+    if(!data.anomalies?.length)tb.innerHTML='<tr><td colspan="9"><div class="empty">No anomalies yet</div></td></tr>';
+  }catch(e){console.warn(e);}
+}
+
+async function fetchChains(){
+  try{
+    const data=await fetch(`${API}/attack-chains/`).then(r=>r.json());
+    const w=document.getElementById('chains-wrap');w.innerHTML='';
+    if(!data.chains?.length){w.innerHTML='<div class="empty">Monitoring for staged attack sequences…</div>';return;}
+    data.chains.forEach(c=>{const d=document.createElement('div');d.innerHTML=chainHTML(c);w.appendChild(d.firstChild);});
+  }catch(e){console.warn(e);}
+}
+
+async function fetchMitre(){
+  try{
+    const data=await fetch(`${API}/mitre/coverage`).then(r=>r.json());
+    const g=document.getElementById('mitre-grid');
+    if(!data.coverage?.length){g.innerHTML='<div class="empty">Accumulating data…</div>';return;}
+    const max=Math.max(...data.coverage.map(t=>t.hit_count),1);
+    g.innerHTML=data.coverage.map(t=>{
+      const i=t.hit_count/max;
+      return `<div class="mc" style="background:rgba(61,139,255,${.05+i*.28});border-color:rgba(61,139,255,${.1+i*.5})" title="${t.tactic}: ${t.description}">
+        <span class="mid">${t.id}</span><span class="mname">${t.name}</span>
+        ${t.hit_count?`<span class="mhits">${t.hit_count}</span>`:''}
+      </div>`;
+    }).join('');
+  }catch(e){console.warn(e);}
+}
+
+async function fetchZT(){
+  try{
+    const [sum,dec]=await Promise.all([
+      fetch(`${API}/zero-trust/summary`).then(r=>r.json()),
+      fetch(`${API}/zero-trust/decisions?limit=50`).then(r=>r.json()),
+    ]);
+    const d=sum.decision_counts||{};
+    document.getElementById('zt-allow-n').textContent=d.ALLOW??0;
+    document.getElementById('zt-mfa-n').textContent=d.MFA_REQUIRED??0;
+    document.getElementById('zt-block-n').textContent=d.BLOCK??0;
+    document.getElementById('zt-avg').textContent=`avg trust: ${sum.avg_trust_score??'—'}`;
+    const tb=document.getElementById('zt-body');tb.innerHTML='';
+    (dec.decisions||[]).forEach(x=>{
+      const tr=document.createElement('tr');
+      const tc=x.trust_score>=65?'var(--green)':x.trust_score>=35?'var(--med)':'var(--red)';
+      tr.innerHTML=`<td style="color:var(--blue)">${x.user_id||'—'}</td>
+        <td><div class="db"><div class="dbt" style="width:60px"><div class="dbf" style="width:${x.trust_score}%;background:${tc}"></div></div>
+          <span style="font-family:var(--mono);font-size:10px;color:${tc}">${x.trust_score}</span></div></td>
+        <td>${bdg(x.decision,x.decision.replace('_',' '))}</td>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;font-size:9px;color:var(--ink-dim)">${x.explanation||'—'}</td>
+        <td style="font-size:9px;color:var(--ink-dim)">${(x.policy_actions||[]).join(', ')}</td>`;
+      tb.appendChild(tr);
+    });
+  }catch(e){console.warn(e);}
+}
+
+async function fetchUsers(){
+  try{
+    const data=await fetch(`${API}/users/leaderboard/risk`).then(r=>r.json());
+    const w=document.getElementById('users-wrap');
+    if(!data.leaderboard?.length){w.innerHTML='<div class="empty">Building user profiles…</div>';return;}
+    w.innerHTML=data.leaderboard.map((u,i)=>{
+      const c=rc(u.avg_risk_score);
+      return `<div class="ur">
+        <div class="urn">#${i+1}</div><div class="uid">${u.user_id}</div>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--ink-dim);min-width:70px">${u.anomaly_count} events</div>
+        <div class="ub"><div class="ubf" style="width:${u.avg_risk_score}%;background:${c}"></div></div>
+        <div style="font-family:var(--mono);font-size:10px;color:${c};min-width:28px;text-align:right">${u.avg_risk_score}</div>
+        <div style="margin-left:8px">${bdg(u.avg_risk_score>=80?'CRITICAL':u.avg_risk_score>=60?'HIGH':'MEDIUM',u.avg_risk_score>=80?'CRITICAL':u.avg_risk_score>=60?'HIGH':'MEDIUM')}</div>
+      </div>`;
+    }).join('');
+  }catch(e){console.warn(e);}
+}
+
+function togglePause(){paused=!paused;document.getElementById('pause-btn').textContent=paused?'▶ RESUME':'⏸ PAUSE';}
+
+setInterval(fetchAll,5000);
+setInterval(()=>{
+  const active=document.querySelector('.view.on')?.id?.replace('view-','');
+  ({zerotrust:fetchZT,mitre:fetchMitre,chains:fetchChains,users:fetchUsers,anomalies:fetchAnomalies})[active]?.();
+},8000);
+
+window.addEventListener('DOMContentLoaded',()=>{mkCharts();connectSSE();fetchAll();});
+</script>
+</body>
+</html>
